@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pano 360">
+<meta name="theme-color" content="#0b0d10">
+<title>Pano 360</title>
+<meta name="claude:search" content="Pano 360 est une application pour créer des photos 360° avec un iPhone. On prend une trentaine de photos guidées par des repères de visée, l'application les assemble en image équirectangulaire avec métadonnées 360, puis on l'exporte ou on la partage. Elle convertit aussi un panorama iPhone et affiche une image 360 en sphère, à plat ou en petite planète. Interface sombre façon viseur d'appareil photo.">
+<style>
+/* VOICE: un appareil photo — sobre, précis, nocturne
+   IDEA: le viseur d'une caméra avec ses repères de visée
+   PICTURE: une sphère de prises de vue en fil de fer, puis la photo 360 elle-même
+   COLOUR and TYPE: fond noir bleuté, blanc, accent jaune de visée #ffd23f, vert de validation #3ddc84 ; Inter
+   LAYOUT: plein écran, barres en haut et en bas, panneau de réglages escamotable */
+:root{--bg:#0b0d10;--ink:#f3f5f7;--mute:#9aa3ad;--line:#262b32;--acc:#ffd23f;--ok:#3ddc84;--panel:rgba(16,19,23,.92);
+--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button,label.btn,select{font:inherit;color:inherit;border:1px solid var(--line);background:#161a1f;border-radius:14px;min-height:46px;padding:10px 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:focus-visible,label.btn:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.primary,label.primary{background:var(--acc);color:#14120a;border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.45}
+.screen{position:fixed;inset:0;display:none}.screen.on{display:block}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:none;touch-action:none}
+body.res #gl{display:block}
+/* accueil */
+#home{overflow-y:auto;padding:calc(var(--st) + 28px) 20px calc(var(--sb) + 28px)}
+.hi{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.hero{aspect-ratio:1.6;width:100%;display:block}
+h1{font-size:40px;line-height:1.05;margin:4px 0 0;letter-spacing:-.02em}
+.lead{color:var(--mute);margin:0 0 6px;font-size:17px}
+.big{width:100%;min-height:56px;font-size:17px}
+details{border-top:1px solid var(--line);padding-top:12px;color:var(--mute)}
+summary{color:var(--ink);cursor:pointer;min-height:44px;display:flex;align-items:center}
+details li{margin:6px 0}
+.msg{color:var(--acc);margin:0;font-size:15px;min-height:1px}
+/* capture */
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#ov{position:absolute;inset:0;width:100%;height:100%}
+.top{position:absolute;left:0;right:0;top:0;padding:calc(var(--st) + 10px) 14px 10px;display:flex;gap:10px;align-items:center;background:linear-gradient(#000a,#0000)}
+.top .sp{flex:1}
+.icon{width:46px;padding:0;border-radius:50%;background:#0008;border-color:#fff3}
+#cCount{font-weight:600;font-variant-numeric:tabular-nums;background:#0008;padding:6px 12px;border-radius:20px}
+#mini{width:132px;height:66px;border-radius:8px;background:#0009;border:1px solid #fff3}
+.hint{position:absolute;left:16px;right:16px;top:calc(var(--st) + 84px);text-align:center;font-size:16px;text-shadow:0 1px 3px #000}
+.hint span{background:#000a;padding:6px 12px;border-radius:12px;display:inline-block}
+.bot{position:absolute;left:0;right:0;bottom:0;padding:16px 18px calc(var(--sb) + 18px);display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(#0000,#000b)}
+.bot button{min-width:96px;background:#000a;border-color:#fff4}.bot button.primary{background:var(--acc)}
+.shutter{width:72px;height:72px;border-radius:50%;border:4px solid #fff!important;background:#fff3!important;padding:0;min-width:72px!important}
+.shutter:active{background:#fff8!important}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#warn{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;background:#000d;font-size:18px}
+/* résultat */
+#result{pointer-events:none}#result>*{pointer-events:auto}
+.seg{display:flex;background:#000a;border:1px solid #fff3;border-radius:14px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;min-width:58px;padding:8px 10px;font-size:14px}
+.seg button.on{background:var(--ink);color:#000}
+.tog.on{background:var(--ink);color:#000}
+#panel{position:absolute;left:0;right:0;bottom:0;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:12px 16px calc(var(--sb) + 14px);max-height:62vh;overflow-y:auto;transition:transform .25s}
+#panel.hide{transform:translateY(calc(100% - 70px - var(--sb)))}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:10px}.ph b{flex:1;font-size:15px;color:var(--mute);text-align:center}.rng select{grid-column:1/-1}
+.grp{display:grid;gap:12px;margin:8px 0 14px}
+.rng{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:15px}
+.rng output{color:var(--acc);font-variant-numeric:tabular-nums}
+.rng input{grid-column:1/-1}
+input[type=range]{width:100%;height:36px;accent-color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:10px}.row>*{flex:1 1 140px}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.note{color:var(--mute);font-size:13px;margin:0}
+#busy,#sheet{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:#000c;z-index:20;text-align:center;padding:24px}
+#busy.on,#sheet.on{display:flex}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid #fff3;border-top-color:var(--acc);animation:r 1s linear infinite}
+@keyframes r{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}#panel{transition:none}}
+#sheet .card{background:#14181d;border:1px solid var(--line);border-radius:20px;padding:18px;max-width:440px;width:100%;display:flex;flex-direction:column;gap:12px}
+#sheet img{width:100%;border-radius:10px;aspect-ratio:2;object-fit:cover;background:#000}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<section id="home" class="screen on">
+ <div class="hi">
+  <svg class="hero" viewBox="0 0 320 200" aria-hidden="true">
+   <defs><radialGradient id="g" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#2b3440"/><stop offset="1" stop-color="#0b0d10"/></radialGradient></defs>
+   <circle cx="160" cy="100" r="88" fill="url(#g)" stroke="#39424e"/>
+   <g fill="none" stroke="#4a5562" stroke-width="1">
+    <ellipse cx="160" cy="100" rx="88" ry="26"/><ellipse cx="160" cy="66" rx="70" ry="18"/><ellipse cx="160" cy="134" rx="70" ry="18"/>
+    <ellipse cx="160" cy="100" rx="30" ry="88"/><ellipse cx="160" cy="100" rx="64" ry="88"/>
+   </g>
+   <g id="dots"></g>
+   <circle cx="160" cy="100" r="15" fill="none" stroke="#ffd23f" stroke-width="3"/>
+  </svg>
+  <h1>Pano 360</h1>
+  <p class="lead">Créez une vraie photo 360° avec votre iPhone, puis partagez-la sur Facebook, Google Photos ou en visite virtuelle.</p>
+  <button class="big primary" id="bCap">Capturer une photo 360</button>
+  <label class="btn big" for="fImp" tabindex="0">Convertir un panorama iPhone</label>
+  <label class="btn big" for="fOpen" tabindex="0">Ouvrir une image 360</label>
+  <input type="file" id="fImp" accept="image/*" hidden>
+  <input type="file" id="fOpen" accept="image/*" hidden>
+  <p class="msg" id="hMsg" role="status"></p>
+  <details open>
+   <summary>Comment réussir sa photo 360</summary>
+   <ol>
+    <li>Verrouillez la rotation de l'écran et tenez l'iPhone à la verticale.</li>
+    <li>Tournez sur place en gardant l'iPhone au même endroit : pivotez autour de l'objectif, pas autour de vous (un perche ou un trépied aide beaucoup).</li>
+    <li>Visez chaque cercle : la photo se prend toute seule quand vous êtes aligné et immobile. 30 photos au total (horizon, haut, bas, ciel, sol).</li>
+    <li>Touchez « Assembler », ajustez si besoin, puis « Exporter » : le JPEG contient les métadonnées 360.</li>
+   </ol>
+   <p class="note">La capture demande la caméra et le gyroscope : ouvrez cette page dans Safari, à une adresse https. « Convertir un panorama » transforme une photo prise avec le mode Pano de l'appareil photo.</p>
+  </details>
+ </div>
+</section>
+
+<section id="capture" class="screen">
+ <video id="video" playsinline muted autoplay></video>
+ <canvas id="ov"></canvas>
+ <div class="top"><button class="icon" id="cX" aria-label="Fermer">✕</button><span id="cCount">0 / 30</span><span class="sp"></span><canvas id="mini" width="264" height="132" aria-label="Carte de couverture"></canvas></div>
+ <div class="hint" id="cHint"><span>Visez le cercle jaune</span></div>
+ <div class="bot"><button id="cUndo">Annuler</button><button class="shutter" id="cShot" aria-label="Prendre une photo manuellement"></button><button class="primary" id="cDone" disabled>Assembler</button></div>
+ <div id="flash"></div>
+ <div id="warn">Tournez l'iPhone en portrait<br>et verrouillez la rotation de l'écran.</div>
+</section>
+
+<section id="result" class="screen">
+ <div class="top">
+  <button class="icon" id="rX" aria-label="Retour">←</button>
+  <div class="seg" id="modes"><button data-m="0" class="on">360°</button><button data-m="2">Planète</button><button data-m="1">À plat</button></div>
+  <span class="sp"></span>
+  <button class="icon tog" id="rGyro" aria-label="Regarder en bougeant l'iPhone">⟲</button>
+ </div>
+ <div id="panel" class="hide">
+  <div class="ph"><button id="pTog">Réglages</button><b id="pTitle"></b><button class="primary" id="bExp">Exporter</button></div>
+  <div class="grp" id="gCap">
+   <label class="rng">Champ de vision de l'objectif<output id="oFov"></output><input type="range" id="iFov" min="40" max="95" step="0.5"></label>
+   <label class="rng">Transitions entre photos<output id="oSh"></output><input type="range" id="iSh" min="1" max="14" step="1"></label>
+   <label class="chk"><input type="checkbox" id="iGain" checked> Égaliser l'exposition entre les photos</label>
+   <div class="row"><button id="bCal">Calibrer l'objectif</button><button id="bRef">Affiner l'alignement</button></div>
+   <p class="note">Bords dédoublés ? Lancez « Calibrer », puis « Affiner ». Le champ de vision de l'objectif principal de l'iPhone est d'environ 65 à 70°.</p>
+  </div>
+  <div class="grp" id="gImp">
+   <label class="rng">Angle couvert par le panorama<output id="oCov"></output><input type="range" id="iCov" min="60" max="360" step="1"></label>
+   <label class="rng">Position de l'horizon<output id="oOff"></output><input type="range" id="iOff" min="-30" max="30" step="0.5" value="0"></label>
+   <p class="note">Le mode Pano de l'iPhone couvre au plus environ 240°. Le haut et le bas manquants sont complétés par un dégradé.</p>
+  </div>
+  <div class="grp">
+   <label class="rng">Résolution de la photo exportée<select id="iRes"></select></label>
+   <button id="bShot">Enregistrer la vue actuelle (image plate)</button>
+  </div>
+ </div>
+</section>
+
+<div id="busy" role="status"><div class="spin"></div><div id="busyT"></div></div>
+<div id="sheet"><div class="card"><b id="shT">Votre photo est prête</b><img id="shImg" alt="Aperçu"><p class="note" id="shN"></p><button class="primary" id="shShare">Partager / Enregistrer dans Photos</button><button id="shDl">Télécharger le fichier</button><button id="shX">Fermer</button></div></div>
+
+<script>
+{
+'use strict';
+const $=s=>document.querySelector(s), D=Math.PI/180, PI=Math.PI;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// Toute erreur inattendue s'affiche à l'écran, pour ne jamais laisser un bouton sans réaction.
+const oops=m=>{const t='Erreur inattendue : '+m+'. Rechargez la page ; si le message revient, notez-le pour le signaler.';
+ const h=document.querySelector('#hMsg');if(h)h.textContent=t;
+ try{busy(null);if(document.querySelector('#capture.on'))setHint(t);else if(document.querySelector('#result.on'))alertMsg(t);}catch(_){}};
+addEventListener('error',e=>{if(e.message)oops(e.message);});
+addEventListener('unhandledrejection',e=>{oops((e.reason&&e.reason.message)||String(e.reason));});
+// ---------- géométrie ----------
+// Matrice de rotation (appareil -> Terre) selon la spec DeviceOrientation : R = Rz(alpha) Rx(beta) Ry(gamma), ligne par ligne.
+function rotEuler(a,b,g){a*=D;b*=D;g*=D;const cA=Math.cos(a),sA=Math.sin(a),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(g),sG=Math.sin(g);
+ return [cA*cG-sA*sB*sG,-sA*cB,cA*sG+sA*sB*cG, sA*cG+cA*sB*sG,cA*cB,sA*sG-cA*sB*cG, -cB*sG,sB,cB*cG];}
+const mul=(A,B)=>{const C=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)C[i*3+j]=A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j];return C;};
+const rotZ=t=>{const c=Math.cos(t),s=Math.sin(t);return [c,-s,0,s,c,0,0,0,1];};
+const rotX=t=>{const c=Math.cos(t),s=Math.sin(t);return [1,0,0,0,c,-s,0,s,c];};
+const tmul=(R,d)=>[R[0]*d[0]+R[3]*d[1]+R[6]*d[2],R[1]*d[0]+R[4]*d[1]+R[7]*d[2],R[2]*d[0]+R[5]*d[1]+R[8]*d[2]]; // R^T d
+const fwd=R=>[-R[2],-R[5],-R[8]]; // la caméra arrière regarde selon -z de l'appareil
+const yawPitch=R=>{const f=fwd(R);return [Math.atan2(f[0],f[1]),Math.asin(Math.max(-1,Math.min(1,f[2])))];};
+const dirYP=(y,p)=>[Math.sin(y)*Math.cos(p),Math.cos(y)*Math.cos(p),Math.sin(p)];
+const angDeg=(a,b)=>Math.acos(Math.max(-1,Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2])))/D;
+const TARGETS=[];for(let i=0;i<12;i++)TARGETS.push([i*30,0]);for(let i=0;i<8;i++)TARGETS.push([i*45+22.5,42]);for(let i=0;i<8;i++)TARGETS.push([i*45+22.5,-42]);TARGETS.push([0,90],[0,-90]);
+const MAXF=48;
+
+// ---------- état ----------
+const S={src:null,shots:[],yawRef:0,fov:67,sharp:5,useGain:true,gains:null,adj:null,FW:0,FH:0,
+ img:null,cov:180,off:0,view:{yaw:0,pitch:0,fov:80,mode:0}};
+try{const f=parseFloat(localStorage.getItem('pano360fov'));if(f>=40&&f<=95)S.fov=f;}catch(e){}
+
+// ---------- WebGL ----------
+const glc=$('#gl'), gl=glc.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false});
+let MAXT=4096, PV=null, PS=null, frameTex=null, panoTex=null, panoFbo=null, panoW=0, panoH=0;
+if(gl){
+ MAXT=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+ const vao=gl.createVertexArray();gl.bindVertexArray(vao);const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+ const VS='#version 300 es\nlayout(location=0) in vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+ const mk=fs=>{const p=gl.createProgram();for(const [t,s] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh);}
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));const u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){const nm=gl.getActiveUniform(p,i).name.replace('[0]','');u[nm]=gl.getUniformLocation(p,nm);}return {p,u};};
+ // Assemblage : pour chaque pixel équirectangulaire, on projette la direction dans chaque photo (modèle sténopé) et on mélange.
+ PS=mk(`#version 300 es
+precision highp float;precision highp int;precision highp sampler2DArray;
+uniform sampler2DArray uF;uniform int uN;uniform mat3 uR[${MAXF}];uniform vec3 uG[${MAXF}];uniform vec2 uT,uOut;uniform float uYaw,uSharp;uniform int uMode;
+out vec4 o;
+void main(){vec2 t=gl_FragCoord.xy/uOut;float lon=(t.x-.5)*6.2831853+uYaw,lat=(.5-t.y)*3.1415927;
+vec3 d=vec3(sin(lon)*cos(lat),cos(lon)*cos(lat),sin(lat));vec3 acc=vec3(0.);float ws=0.,m1=0.,m2=0.,wv=0.;int n=0;
+for(int i=0;i<${MAXF};i++){if(i>=uN)break;vec3 c=uR[i]*d;float fz=-c.z;if(fz<.05)continue;vec2 p=c.xy/(fz*uT);vec2 a=abs(p);if(a.x>=1.||a.y>=1.)continue;
+ vec2 e=1.-a;float w0=min(e.x,e.y);vec3 col=texture(uF,vec3(p.x*.5+.5,.5-p.y*.5,float(i))).rgb*uG[i];
+ if(uMode==0){float w=pow(w0,uSharp)+1e-7;acc+=col*w;ws+=w;}else{float l=dot(col,vec3(.299,.587,.114)),w=min(w0*8.,1.);m1+=l*w;m2+=l*l*w;wv+=w;n++;}}
+if(uMode==0)o=ws>0.?vec4(min(acc/ws,1.),1.):vec4(.07,.075,.085,1.);
+else{float v=0.;if(n>=2){float m=m1/wv;v=sqrt(max(m2/wv-m*m,0.));}o=vec4(v*2.,n>=2?1.:0.,0.,1.);}}`);
+ // Visionneuse : sphère (perspective), à plat, petite planète (stéréographique).
+ PV=mk(`#version 300 es
+precision highp float;uniform sampler2D uP;uniform vec2 uRes;uniform float uYaw,uPitch,uFov,uTexW;uniform int uMode;out vec4 o;
+const float PI=3.1415927;
+vec4 sp(vec3 d,float lod){float lon=atan(d.x,d.y),lat=asin(clamp(d.z,-1.,1.));return textureLod(uP,vec2(lon/(2.*PI)+.5,.5-lat/PI),lod);}
+void main(){vec2 q=(gl_FragCoord.xy*2.-uRes)/uRes.y;float t=tan(uFov*.5);float lod=max(0.,log2(uTexW/(2.*PI)*2.*t/uRes.y));
+if(uMode==1){float A=uRes.x/uRes.y;vec2 h=A>=2.?vec2(2.,1.):vec2(A,A*.5);vec2 uv=vec2(q.x/h.x*.5+.5,.5-q.y/h.y*.5);
+ if(uv.y<0.||uv.y>1.||uv.x<0.||uv.x>1.){o=vec4(0.,0.,0.,1.);return;}o=textureLod(uP,uv,max(0.,log2(uTexW/(h.x*uRes.y))));return;}
+if(uMode==2){vec2 p=q*t*.9;float r2=dot(p,p);vec3 d=vec3(2.*p,r2-1.)/(r2+1.);float c=cos(uYaw),s=sin(uYaw);d.xy=mat2(c,-s,s,c)*d.xy;o=sp(d,lod+.5);return;}
+float cy=cos(uYaw),sy=sin(uYaw),cp=cos(uPitch),spp=sin(uPitch);vec3 f=vec3(sy*cp,cy*cp,spp),r=vec3(cy,-sy,0.),u=cross(r,f);
+o=sp(normalize(f+q.x*t*r+q.y*t*u),lod);}`);
+}
+function newTex(w,h,mips){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);const lv=mips?Math.floor(Math.log2(Math.max(w,h)))+1:1;
+ gl.texStorage2D(gl.TEXTURE_2D,lv,gl.RGBA8,w,h);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mips?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;}
+function fboFor(t){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return f;}
+function setPano(w,h){if(panoW===w&&panoH===h&&panoTex)return;if(panoTex){gl.deleteTexture(panoTex);gl.deleteFramebuffer(panoFbo);}
+ gl.activeTexture(gl.TEXTURE0);panoTex=newTex(w,h,true);panoFbo=fboFor(panoTex);panoW=w;panoH=h;}
+function uploadPano(src){const w=src.width,h=src.height;setPano(w,h);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,panoTex);
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);dirty();}
+function camTan(){const t=Math.tan(S.fov*D/2),m=Math.max(S.FW,S.FH);return [t*S.FW/m,t*S.FH/m];}
+function shotR(i){let R=S.shots[i].R;const a=S.adj&&S.adj[i];if(a&&(a[0]||a[1]||a[2]))R=mul(mul(rotZ(a[0]*D),R),mul(rotX(a[1]*D),rotZ(a[2]*D)));return R;}
+function stitch(w,h,mode,fbo){const N=S.shots.length;gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,w,h);gl.useProgram(PS.p);const u=PS.u;
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,frameTex);gl.uniform1i(u.uF,1);
+ const M=new Float32Array(MAXF*9),G=new Float32Array(MAXF*3).fill(1);
+ // uR attend R^T (monde -> caméra) en colonnes : c'est exactement R écrit ligne par ligne.
+ for(let i=0;i<N;i++){M.set(shotR(i),i*9);if(S.useGain&&S.gains)G.set(S.gains[i],i*3);}
+ gl.uniformMatrix3fv(u.uR,false,M);gl.uniform3fv(u.uG,G);gl.uniform1i(u.uN,N);gl.uniform2fv(u.uT,camTan());gl.uniform2f(u.uOut,w,h);
+ gl.uniform1f(u.uYaw,S.yawRef);gl.uniform1f(u.uSharp,S.sharp);gl.uniform1i(u.uMode,mode);gl.drawArrays(gl.TRIANGLES,0,3);}
+function restitch(){if(S.src!=='cap')return;stitch(panoW,panoH,0,panoFbo);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,panoTex);gl.generateMipmap(gl.TEXTURE_2D);dirty();}
+let dq=false;function dirty(){if(!dq){dq=true;requestAnimationFrame(drawView);}}
+function drawView(){dq=false;if(!document.body.classList.contains('res')||!panoTex)return;const dpr=Math.min(devicePixelRatio||1,2);
+ const w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);if(glc.width!==w||glc.height!==h){glc.width=w;glc.height=h;}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.useProgram(PV.p);const u=PV.u,v=S.view;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,panoTex);
+ gl.uniform1i(u.uP,0);gl.uniform2f(u.uRes,w,h);gl.uniform1f(u.uYaw,v.yaw);gl.uniform1f(u.uPitch,v.pitch);gl.uniform1f(u.uFov,v.fov*D);gl.uniform1f(u.uTexW,panoW);gl.uniform1i(u.uMode,v.mode);
+ gl.drawArrays(gl.TRIANGLES,0,3);}
+
+// ---------- interface générale ----------
+function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===id));document.body.classList.toggle('res',id==='result');if(id==='result')dirty();}
+function busy(t){$('#busy').classList.toggle('on',t!=null);if(t!=null)$('#busyT').textContent=t;}
+const hmsg=t=>{$('#hMsg').textContent=t;};
+const NOGL="Votre navigateur ne prend pas en charge WebGL 2 : mettez iOS à jour (iOS 15 ou plus récent).";if(!gl)hmsg(NOGL);
+// petits points décoratifs sur la sphère d'accueil
+$('#dots').innerHTML=TARGETS.map(([y,p],i)=>{const yy=(y-20)*D,pp=p*D,x=Math.sin(yy)*Math.cos(pp),z=Math.cos(yy)*Math.cos(pp);if(z<-.1)return'';
+ return `<circle cx="${(160+x*84).toFixed(1)}" cy="${(100-Math.sin(pp)*84).toFixed(1)}" r="${(3+z*2).toFixed(1)}" fill="${i%3?'#3ddc84':'#f3f5f7'}" opacity="${(.4+z*.6).toFixed(2)}"/>`;}).join('');
+
+// ---------- capture ----------
+const video=$('#video'), ov=$('#ov'), oc=ov.getContext('2d'), mini=$('#mini'), mc=mini.getContext('2d');
+const cap={R:null,stream:null,speed:99,lastF:null,lastT:0,since:0,busy:false,raf:0,got:false,refSet:false};
+const FRAME_LONG=MAXT>=8192?1280:1024;
+function onOri(e){if(e.alpha==null)return;cap.R=rotEuler(e.alpha,e.beta,e.gamma);cap.got=true;}
+$('#bCap').onclick=async()=>{
+ if(!gl){hmsg(NOGL);return;}
+ // À l'intérieur de Claude, la caméra et les capteurs de mouvement sont bloqués : on le dit tout de suite.
+ if(window.claude){hmsg("La capture ne fonctionne pas à l'intérieur de Claude : la caméra et le gyroscope y sont bloqués. Ouvrez la version en ligne de l'application dans Safari, sur l'iPhone.");return;}
+ // Ailleurs, si la caméra tarde à répondre (aperçu, navigateur intégré à une application), on l'explique au lieu de rester muet.
+ hmsg('Ouverture de la caméra…');
+ const slow=setTimeout(()=>hmsg("La caméra ne répond pas. Si aucune demande d'autorisation n'apparaît, elle est bloquée ici (aperçu ou navigateur intégré à une application) : ouvrez la page dans Safari, à son adresse https."),4000);
+ const fin=t=>{clearTimeout(slow);hmsg(t);};
+ // iOS : l'autorisation du gyroscope doit être demandée directement dans le geste de l'utilisateur.
+ let perm=Promise.resolve('granted');
+ if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')perm=DeviceOrientationEvent.requestPermission().catch(()=>'denied');
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){fin("La caméra n'est pas accessible ici. Ouvrez la page dans Safari à une adresse https (pas dans un aperçu intégré).");return;}
+ let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}}});}
+ catch(e){fin("Accès à la caméra refusé ou impossible ("+e.name+"). Autorisez la caméra dans Réglages › Safari, puis réessayez dans Safari à une adresse https.");return;}
+ if(await perm!=='granted'){stream.getTracks().forEach(t=>t.stop());fin("Accès aux capteurs de mouvement refusé. Fermez et rouvrez l'onglet Safari, puis touchez « Autoriser ».");return;}
+ fin('');cap.stream=stream;video.srcObject=stream;try{await video.play();}catch(e){}
+ S.shots=[];S.adj=null;S.gains=null;cap.refSet=false;cap.got=false;cap.R=null;
+ addEventListener('deviceorientation',onOri);show('capture');updCount();cap.raf=requestAnimationFrame(loop);
+ setTimeout(()=>{if(!cap.got&&$('#capture').classList.contains('on'))setHint("Aucun capteur d'orientation détecté. Cette fonction nécessite un iPhone (ou un téléphone avec gyroscope).");},2000);
+};
+function stopCap(){cancelAnimationFrame(cap.raf);removeEventListener('deviceorientation',onOri);if(cap.stream)cap.stream.getTracks().forEach(t=>t.stop());cap.stream=null;video.srcObject=null;}
+$('#cX').onclick=()=>{if(S.shots.length&&!confirmBox())return;stopCap();show('home');};
+function confirmBox(){return true;} // les boîtes de dialogue natives sont bloquées dans certains contextes : on reste simple
+$('#cUndo').onclick=()=>{S.shots.pop();updCount();};
+$('#cShot').onclick=()=>{if(cap.R)shoot(-1);};
+$('#cDone').onclick=async()=>{stopCap();await openCaptured();};
+function setHint(t){$('#cHint').firstChild.textContent=t;}
+function updCount(){const n=S.shots.filter(s=>s.ti>=0).length;$('#cCount').textContent=`${n} / ${TARGETS.length}`+(S.shots.length>n?` +${S.shots.length-n}`:'');$('#cDone').disabled=S.shots.length<2;}
+function taken(){const s=new Set();for(const x of S.shots)if(x.ti>=0)s.add(x.ti);return s;}
+function loop(t){
+ cap.raf=requestAnimationFrame(loop);
+ const W=ov.clientWidth,H=ov.clientHeight,dpr=devicePixelRatio||1;if(ov.width!==Math.round(W*dpr)){ov.width=Math.round(W*dpr);ov.height=Math.round(H*dpr);}
+ oc.setTransform(dpr,0,0,dpr,0,0);oc.clearRect(0,0,W,H);
+ $('#warn').style.display=(innerWidth>innerHeight&&cap.stream)?'flex':'none';
+ if(!cap.R||!video.videoWidth)return;
+ const R=cap.R,f=fwd(R);
+ if(!cap.refSet){S.yawRef=yawPitch(R)[0];cap.refSet=true;}
+ const dt=Math.max(1,t-cap.lastT);if(cap.lastF){const inst=angDeg(f,cap.lastF)/(dt/1000);cap.speed=cap.speed*.75+inst*.25;}cap.lastF=f;cap.lastT=t;
+ const vw=video.videoWidth,vh=video.videoHeight;S.FW=vw;S.FH=vh;const sc=Math.max(W/vw,H/vh),k=(vw*sc/2)/camTan()[0];
+ const done=taken();let best=-1,bestA=1e9,next=-1;
+ for(let i=0;i<TARGETS.length;i++){if(done.has(i))continue;if(next<0)next=i;const d=dirYP(S.yawRef+TARGETS[i][0]*D,TARGETS[i][1]*D),a=angDeg(f,d);if(a<bestA){bestA=a;best=i;}}
+ const focus=best>=0&&bestA<25?best:next;
+ const proj=d=>{const c=tmul(R,d),fz=-c[2];return {fz,x:W/2+c[0]/Math.max(fz,1e-3)*k,y:H/2-c[1]/Math.max(fz,1e-3)*k,c};};
+ oc.lineWidth=3;
+ for(let i=0;i<TARGETS.length;i++){const p=proj(dirYP(S.yawRef+TARGETS[i][0]*D,TARGETS[i][1]*D));if(p.fz<.15)continue;
+  oc.beginPath();oc.arc(p.x,p.y,i===focus?24:16,0,7);
+  if(done.has(i)){oc.fillStyle='#3ddc84cc';oc.fill();}else{oc.strokeStyle=i===focus?'#ffd23f':'#ffffffaa';oc.stroke();}}
+ oc.beginPath();oc.arc(W/2,H/2,30,0,7);oc.strokeStyle='#fff';oc.lineWidth=2;oc.stroke();
+ let hint='';
+ if(focus>=0){const d=dirYP(S.yawRef+TARGETS[focus][0]*D,TARGETS[focus][1]*D),p=proj(d),a=angDeg(f,d);
+  const off=p.fz<.15||p.x<20||p.x>W-20||p.y<90||p.y>H-120;
+  if(off){const v=[p.c[0],-p.c[1]],L=Math.hypot(v[0],v[1])||1,ux=v[0]/L,uy=v[1]/L,cx=W/2+ux*80,cy=H/2+uy*80;
+   oc.save();oc.translate(cx,cy);oc.rotate(Math.atan2(uy,ux));oc.fillStyle='#ffd23f';oc.beginPath();oc.moveTo(22,0);oc.lineTo(-10,-14);oc.lineTo(-4,0);oc.lineTo(-10,14);oc.closePath();oc.fill();oc.restore();}
+  if(a<3.5&&cap.speed<10){if(!cap.since)cap.since=t;const pr=Math.min(1,(t-cap.since)/350);oc.beginPath();oc.arc(W/2,H/2,30,-PI/2,-PI/2+pr*2*PI);oc.strokeStyle='#ffd23f';oc.lineWidth=6;oc.stroke();
+   hint='Ne bougez plus…';if(pr>=1&&!cap.busy){cap.since=0;shoot(focus);}}
+  else{cap.since=0;hint=a<3.5?'Stabilisez l’iPhone':(TARGETS[focus][1]>60?'Visez le ciel, juste au-dessus de vous':TARGETS[focus][1]<-60?'Visez le sol, juste sous l’iPhone':'Tournez lentement vers le cercle jaune');}
+ }else hint='Toutes les photos sont prises : touchez « Assembler »';
+ if(S.shots.length>=MAXF)hint='Nombre maximal de photos atteint : touchez « Assembler »';
+ setHint(hint);
+ // carte de couverture
+ const mw=mini.width,mh=mini.height;mc.clearRect(0,0,mw,mh);mc.strokeStyle='#ffffff33';mc.beginPath();mc.moveTo(0,mh/2);mc.lineTo(mw,mh/2);mc.stroke();
+ for(let i=0;i<TARGETS.length;i++){const x=((TARGETS[i][0]/360+.5)%1)*mw,y=(.5-TARGETS[i][1]/180)*(mh-16)+8;mc.beginPath();mc.arc(x,y,i===focus?7:5,0,7);mc.fillStyle=done.has(i)?'#3ddc84':i===focus?'#ffd23f':'#ffffff66';mc.fill();}
+ const [cy,cp]=yawPitch(R);let rel=((cy-S.yawRef)/D/360+.5)%1;if(rel<0)rel+=1;mc.strokeStyle='#ff5a5a';mc.lineWidth=3;mc.strokeRect(rel*mw-8,(.5-cp/D/180)*(mh-16)+8-8,16,16);
+}
+const ccv=document.createElement('canvas'),ccx=ccv.getContext('2d'),tcv=document.createElement('canvas'),tcx=tcv.getContext('2d',{willReadFrequently:true});
+async function shoot(ti){
+ if(cap.busy||S.shots.length>=MAXF)return;cap.busy=true;const R=cap.R.slice(),vw=video.videoWidth,vh=video.videoHeight,s=Math.min(1,FRAME_LONG/Math.max(vw,vh));
+ ccv.width=Math.round(vw*s);ccv.height=Math.round(vh*s);ccx.drawImage(video,0,0,ccv.width,ccv.height);
+ const ts=64/Math.max(vw,vh);tcv.width=Math.max(8,Math.round(vw*ts));tcv.height=Math.max(8,Math.round(vh*ts));tcx.drawImage(ccv,0,0,tcv.width,tcv.height);
+ const thumb=tcx.getImageData(0,0,tcv.width,tcv.height).data;
+ const fl=$('#flash');fl.style.transition='none';fl.style.opacity=.7;requestAnimationFrame(()=>{fl.style.transition='opacity .3s';fl.style.opacity=0;});
+ const blob=await new Promise(r=>ccv.toBlob(r,'image/jpeg',.92));
+ S.shots.push({blob,R,ti,w:ccv.width,h:ccv.height,thumb,tw:tcv.width,th:tcv.height});updCount();cap.busy=false;
+}
+
+// ---------- assemblage ----------
+async function decode(blob){if(window.createImageBitmap){try{return await createImageBitmap(blob);}catch(e){}}
+ return await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(blob);});}
+async function buildFrames(){
+ const N=S.shots.length,FW=S.shots[0].w,FH=S.shots[0].h;S.FW=FW;S.FH=FH;S.adj=S.shots.map(()=>[0,0,0]);
+ if(frameTex)gl.deleteTexture(frameTex);gl.activeTexture(gl.TEXTURE1);frameTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,frameTex);
+ gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.RGBA8,FW,FH,N);for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D_ARRAY,p,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ const c=document.createElement('canvas');c.width=FW;c.height=FH;const x=c.getContext('2d');gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+ for(let i=0;i<N;i++){busy(`Préparation des photos… ${i+1}/${N}`);const b=await decode(S.shots[i].blob);x.drawImage(b,0,0,FW,FH);if(b.close)b.close();
+  // La vue peut se redessiner pendant les « await » et changer l'unité de texture active : on la resélectionne avant chaque envoi.
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,frameTex);gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,FW,FH,1,gl.RGBA,gl.UNSIGNED_BYTE,c);if(i%4===3)await sleep(0);}
+}
+// Égalisation d'exposition : gain RVB par photo, calculé sur les zones de recouvrement (miniatures, sur le processeur).
+function computeGains(){
+ const N=S.shots.length,W=192,H=96,[tx,ty]=camTan(),Rs=S.shots.map((s,i)=>shotR(i)),pix=[];
+ for(let y=0;y<H;y++){const lat=(.5-(y+.5)/H)*PI;for(let x=0;x<W;x++){const lon=((x+.5)/W-.5)*2*PI+S.yawRef,d=[Math.sin(lon)*Math.cos(lat),Math.cos(lon)*Math.cos(lat),Math.sin(lat)],L=[];
+  for(let i=0;i<N;i++){const c=tmul(Rs[i],d),fz=-c[2];if(fz<.05)continue;const px=c[0]/fz/tx,py=c[1]/fz/ty;if(Math.abs(px)>.9||Math.abs(py)>.9)continue;
+   const s=S.shots[i],u=Math.round((px*.5+.5)*(s.tw-1)),v=Math.round((.5-py*.5)*(s.th-1)),k=(v*s.tw+u)*4;L.push(i,s.thumb[k]+1,s.thumb[k+1]+1,s.thumb[k+2]+1);}
+  if(L.length>=8)pix.push(L);}}
+ const g=new Float64Array(N*3).fill(1);
+ for(let it=0;it<12;it++){const num=new Float64Array(N*3),den=new Float64Array(N*3);
+  for(const L of pix){const n=L.length/4;for(let c=0;c<3;c++){let m=0;for(let k=0;k<L.length;k+=4)m+=g[L[k]*3+c]*L[k+1+c];m/=n;for(let k=0;k<L.length;k+=4){num[L[k]*3+c]+=m;den[L[k]*3+c]+=g[L[k]*3+c]*L[k+1+c];}}}
+  for(let i=0;i<N*3;i++)if(den[i]>0)g[i]*=num[i]/den[i];
+  for(let c=0;c<3;c++){let lg=0;for(let i=0;i<N;i++)lg+=Math.log(g[i*3+c]);const gm=Math.exp(lg/N);for(let i=0;i<N;i++)g[i*3+c]=Math.min(2,Math.max(.5,g[i*3+c]/gm));}}
+ S.gains=S.shots.map((s,i)=>[g[i*3],g[i*3+1],g[i*3+2]]);
+}
+let mTex=null,mFbo=null;const MW=384,MH=192,mBuf=new Uint8Array(MW*MH*4);
+function metric(){if(!mTex){gl.activeTexture(gl.TEXTURE0);mTex=newTex(MW,MH,false);mFbo=fboFor(mTex);}stitch(MW,MH,1,mFbo);gl.readPixels(0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,mBuf);
+ let s=0,n=0;for(let i=0;i<mBuf.length;i+=4)if(mBuf[i+1]>127){s+=mBuf[i];n++;}return n>200?s/n:1e9;}
+async function calibrate(){busy('Calibration de l’objectif…');await sleep(30);let best=S.fov,bm=1e9;
+ for(let f=44;f<=92;f+=2){S.fov=f;const m=metric();if(m<bm){bm=m;best=f;}if(f%8===0){busy(`Calibration de l’objectif… ${f}°`);await sleep(0);}}
+ for(let f=best-1.5;f<=best+1.5;f+=.5){S.fov=f;const m=metric();if(m<bm){bm=m;best=f;}}
+ S.fov=best;try{localStorage.setItem('pano360fov',best);}catch(e){}if(S.useGain)computeGains();syncCapUI();restitch();busy(null);}
+async function refine(){const N=S.shots.length,steps=[1.2,.5,.2];let cur=metric(),cnt=0;const tot=steps.length*N;
+ for(let si=0;si<steps.length;si++)for(let i=0;i<N;i++){busy(`Alignement des photos… ${Math.round(100*++cnt/tot)} %`);
+  for(let a=0;a<3;a++)for(const sg of [1,-1]){S.adj[i][a]+=sg*steps[si];const m=metric();if(m<cur-.01){cur=m;break;}S.adj[i][a]-=sg*steps[si];}
+  if(i%3===2)await sleep(0);}
+ if(S.useGain)computeGains();restitch();busy(null);}
+async function openCaptured(){
+ busy('Préparation des photos…');show('result');try{await buildFrames();}catch(e){busy(null);alertMsg('Impossible de préparer les photos : '+e.message);return;}
+ S.src='cap';const P=Math.min(4096,MAXT);setPano(P,P/2);busy('Égalisation de l’exposition…');await sleep(20);computeGains();
+ S.view={yaw:0,pitch:0,fov:80,mode:0};setupPanel();restitch();busy(null);}
+
+// ---------- panorama iPhone -> 360 ----------
+function buildFromPano(W){
+ const img=S.img,H=W/2,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.imageSmoothingQuality='high';
+ const cov=S.cov*D,f=img.width/cov,dw=W*S.cov/360,dx=(W-dw)/2,ppr=H/PI,off=S.off*D;
+ // projection cylindrique (mode Pano) -> équirectangulaire, bande par bande
+ const latMax=Math.atan(img.height/2/f),band=Math.max(1,Math.round(H/700));
+ for(let j=Math.max(0,Math.floor(H/2-(latMax+off)*ppr));j<Math.min(H,Math.ceil(H/2+(latMax-off)*ppr));j+=band){
+  const lat=(H/2-(j+band/2))/ppr-off;const sy=img.height/2-f*Math.tan(lat);if(sy<0||sy>=img.height)continue;
+  const sh=Math.max(1,f*(Math.tan(lat+band/2/ppr)-Math.tan(lat-band/2/ppr)));x.drawImage(img,0,Math.max(0,sy-sh/2),img.width,Math.min(sh,img.height-Math.max(0,sy-sh/2)),dx,j,dw,band);}
+ // remplissage doux des zones non couvertes : on prolonge les bords sur une petite grille, puis on l'agrandit en dessous
+ const gw=128,gh=64,g=document.createElement('canvas');g.width=gw;g.height=gh;const gx=g.getContext('2d',{willReadFrequently:true});gx.drawImage(c,0,0,gw,gh);
+ const id=gx.getImageData(0,0,gw,gh),p=id.data,ok=i=>p[i*4+3]>250;const top=[0,0,0,0],btm=[0,0,0,0];const cols=[];
+ for(let xx=0;xx<gw;xx++){let a=-1,b=-1;for(let y=0;y<gh;y++)if(ok(y*gw+xx)){if(a<0)a=y;b=y;}cols.push([a,b]);
+  if(a>=0){for(let k=0;k<3;k++){top[k]+=p[(a*gw+xx)*4+k];btm[k]+=p[(b*gw+xx)*4+k];}top[3]++;btm[3]++;}}
+ for(let k=0;k<3;k++){top[k]/=top[3]||1;btm[k]/=btm[3]||1;}
+ for(let xx=0;xx<gw;xx++){const [a,b]=cols[xx];if(a<0)continue;
+  for(let y=0;y<a;y++){const t=y/a,i=(y*gw+xx)*4;for(let k=0;k<3;k++)p[i+k]=top[k]*(1-t)+p[(a*gw+xx)*4+k]*t;p[i+3]=255;}
+  for(let y=b+1;y<gh;y++){const t=(gh-1-y)/Math.max(1,gh-1-b),i=(y*gw+xx)*4;for(let k=0;k<3;k++)p[i+k]=btm[k]*(1-t)+p[(b*gw+xx)*4+k]*t;p[i+3]=255;}}
+ const have=cols.map(c=>c[0]>=0);if(have.some(Boolean))for(let xx=0;xx<gw;xx++){if(have[xx])continue;let l=xx,r=xx,dl=0,dr=0;
+  while(!have[l]){l=(l-1+gw)%gw;dl++;}while(!have[r]){r=(r+1)%gw;dr++;}const t=dl/(dl+dr);
+  for(let y=0;y<gh;y++){const i=(y*gw+xx)*4;for(let k=0;k<3;k++)p[i+k]=p[(y*gw+l)*4+k]*(1-t)+p[(y*gw+r)*4+k]*t;p[i+3]=255;}}
+ gx.putImageData(id,0,0);x.globalCompositeOperation='destination-over';x.drawImage(g,0,0,W,H);x.globalCompositeOperation='source-over';return c;}
+function loadImg(file){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error("format d'image non reconnu"));i.src=URL.createObjectURL(file);});}
+$('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!gl)return;busy('Ouverture du panorama…');
+ try{S.img=await loadImg(f);}catch(err){busy(null);hmsg('Impossible d’ouvrir cette image : '+err.message);return;}
+ S.src='imp';S.cov=Math.round(Math.min(360,Math.max(60,S.img.width/S.img.height*62)));S.off=0;S.view={yaw:0,pitch:0,fov:80,mode:0};
+ show('result');setupPanel();uploadPano(buildFromPano(Math.min(2048,MAXT)));busy(null);};
+$('#fOpen').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!gl)return;busy('Ouverture…');
+ try{S.img=await loadImg(f);}catch(err){busy(null);hmsg('Impossible d’ouvrir cette image : '+err.message);return;}
+ S.src='open';S.view={yaw:0,pitch:0,fov:80,mode:0};show('result');setupPanel();uploadPano(openCanvas(Math.min(MAXT,S.img.width)));busy(null);};
+function openCanvas(W){const c=document.createElement('canvas');c.width=Math.round(W);c.height=Math.round(W/2);c.getContext('2d').drawImage(S.img,0,0,c.width,c.height);return c;}
+
+// ---------- panneau de réglages ----------
+const exportSizes=()=>[2048,4096,5760].filter(w=>w<=MAXT);
+function setupPanel(){
+ $('#gCap').style.display=S.src==='cap'?'grid':'none';$('#gImp').style.display=S.src==='imp'?'grid':'none';
+ $('#pTitle').textContent=S.src==='cap'?'Assemblage':S.src==='imp'?'Panorama converti':'Photo 360';
+ $('#iRes').innerHTML=exportSizes().map(w=>`<option value="${w}">${w} × ${w/2}</option>`).join('');$('#iRes').value=String(Math.min(4096,MAXT));
+ syncCapUI();$('#iCov').value=S.cov;$('#oCov').textContent=S.cov+'°';$('#iOff').value=S.off;$('#oOff').textContent=S.off+'°';
+ document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',+b.dataset.m===S.view.mode));}
+function syncCapUI(){$('#iFov').value=S.fov;$('#oFov').textContent=S.fov.toFixed(1)+'°';$('#iSh').value=S.sharp;$('#oSh').textContent=S.sharp<4?'Douces':S.sharp<9?'Moyennes':'Nettes';$('#iGain').checked=S.useGain;}
+let rq=0;const later=fn=>{cancelAnimationFrame(rq);rq=requestAnimationFrame(fn);};
+$('#iFov').oninput=e=>{S.fov=+e.target.value;syncCapUI();later(restitch);};
+$('#iFov').onchange=()=>{try{localStorage.setItem('pano360fov',S.fov);}catch(e){}if(S.useGain){computeGains();restitch();}};
+$('#iSh').oninput=e=>{S.sharp=+e.target.value;syncCapUI();later(restitch);};
+$('#iGain').onchange=e=>{S.useGain=e.target.checked;if(S.useGain)computeGains();restitch();};
+$('#bCal').onclick=()=>calibrate();$('#bRef').onclick=async()=>{busy('Alignement des photos…');await sleep(30);await refine();};
+let it=0;const reimp=()=>{clearTimeout(it);it=setTimeout(()=>uploadPano(buildFromPano(Math.min(2048,MAXT))),60);};
+$('#iCov').oninput=e=>{S.cov=+e.target.value;$('#oCov').textContent=S.cov+'°';reimp();};
+$('#iOff').oninput=e=>{S.off=+e.target.value;$('#oOff').textContent=S.off+'°';reimp();};
+$('#pTog').onclick=()=>{const h=$('#panel').classList.toggle('hide');$('#pTog').textContent=h?'Réglages':'Masquer';};
+$('#modes').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.view.mode=+b.dataset.m;if(S.view.mode===2)S.view.fov=Math.max(S.view.fov,100);
+ document.querySelectorAll('#modes button').forEach(x=>x.classList.toggle('on',x===b));dirty();};
+$('#rX').onclick=()=>{gyroOff();show('home');};
+addEventListener('resize',dirty);
+
+// ---------- visionneuse : glisser, pincer, gyroscope ----------
+const ptr=new Map();let pinch=0;
+glc.addEventListener('pointerdown',e=>{glc.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);});
+glc.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const [px,py]=ptr.get(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);const v=S.view;
+ if(ptr.size===2){const [a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)v.fov=Math.min(v.mode===2?160:110,Math.max(25,v.fov*pinch/d));pinch=d;}
+ else if(!gyro.on||v.mode===2){const k=v.fov*D/innerHeight;v.yaw-=(e.clientX-px)*k*(v.mode===2?2:1);if(v.mode!==2)v.pitch=Math.max(-PI/2,Math.min(PI/2,v.pitch+(e.clientY-py)*k));else v.fov=Math.min(160,Math.max(40,v.fov-(e.clientY-py)*.3));}
+ dirty();});
+const up=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=0;};glc.addEventListener('pointerup',up);glc.addEventListener('pointercancel',up);
+glc.addEventListener('wheel',e=>{e.preventDefault();S.view.fov=Math.min(S.view.mode===2?160:110,Math.max(25,S.view.fov*Math.exp(e.deltaY*.001)));dirty();},{passive:false});
+const gyro={on:false,ref:null};
+function onGyro(e){if(e.alpha==null||S.view.mode!==0)return;const [y,p]=yawPitch(rotEuler(e.alpha,e.beta,e.gamma));if(gyro.ref==null)gyro.ref=y-S.view.yaw;S.view.yaw=y-gyro.ref;S.view.pitch=p;dirty();}
+function gyroOff(){gyro.on=false;removeEventListener('deviceorientation',onGyro);$('#rGyro').classList.remove('on');}
+$('#rGyro').onclick=async()=>{if(gyro.on)return gyroOff();
+ if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){try{if(await DeviceOrientationEvent.requestPermission()!=='granted')return;}catch(e){return;}}
+ gyro.on=true;gyro.ref=null;S.view.mode=0;setupPanel();addEventListener('deviceorientation',onGyro);$('#rGyro').classList.add('on');};
+
+// ---------- export ----------
+function stitchCanvas(W){const H=W/2;gl.activeTexture(gl.TEXTURE0);const t=newTex(W,H,false),f=fboFor(t);stitch(W,H,0,f);const buf=new Uint8ClampedArray(W*H*4);
+ gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(f);gl.deleteTexture(t);
+ const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').putImageData(new ImageData(buf,W,H),0,0);return c;}
+// Insère le bloc XMP « GPano » qui fait reconnaître l'image comme photo 360 (Facebook, Google Photos, visionneuses 360).
+async function withXmp(blob,W,H){const b=new Uint8Array(await blob.arrayBuffer());
+ const xmp=`<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/" GPano:ProjectionType="equirectangular" GPano:UsePanoramaViewer="True" GPano:FullPanoWidthPixels="${W}" GPano:FullPanoHeightPixels="${H}" GPano:CroppedAreaImageWidthPixels="${W}" GPano:CroppedAreaImageHeightPixels="${H}" GPano:CroppedAreaLeftPixels="0" GPano:CroppedAreaTopPixels="0" GPano:PoseHeadingDegrees="0" GPano:InitialViewHeadingDegrees="0"/></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+ const pl=new TextEncoder().encode('http://ns.adobe.com/xap/1.0/\0'+xmp),len=pl.length+2;let pos=2;if(b[2]===0xFF&&b[3]===0xE0)pos=4+((b[4]<<8)|b[5]);
+ const o=new Uint8Array(b.length+pl.length+4);o.set(b.subarray(0,pos));o.set([0xFF,0xE1,len>>8,len&255],pos);o.set(pl,pos+4);o.set(b.subarray(pos),pos+4+pl.length);return new Blob([o],{type:'image/jpeg'});}
+let outFile=null;
+function stamp(){const d=new Date(),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}`;}
+$('#bExp').onclick=async()=>{const W=+$('#iRes').value;busy('Création de la photo 360…');await sleep(30);
+ try{const c=S.src==='cap'?stitchCanvas(W):S.src==='imp'?buildFromPano(W):openCanvas(W);
+  const blob=await withXmp(await new Promise(r=>c.toBlob(r,'image/jpeg',.92)),W,W/2);openSheet(blob,`pano360-${stamp()}.jpg`,`${W} × ${W/2} px · ${(blob.size/1048576).toFixed(1)} Mo · métadonnées 360 incluses`);}
+ catch(e){alertMsg('Export impossible : '+e.message);}busy(null);};
+$('#bShot').onclick=async()=>{drawView();const w=glc.width,h=glc.height,buf=new Uint8ClampedArray(w*h*4);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),id=new ImageData(w,h),row=w*4;for(let y=0;y<h;y++)id.data.set(buf.subarray((h-1-y)*row,(h-y)*row),y*row);x.putImageData(id,0,0);
+ const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));openSheet(blob,`vue-${stamp()}.jpg`,`${w} × ${h} px · image plate de la vue actuelle`);};
+function openSheet(blob,name,note){outFile=new File([blob],name,{type:'image/jpeg'});const im=$('#shImg');if(im.src)URL.revokeObjectURL(im.src);im.src=URL.createObjectURL(blob);
+ $('#shT').textContent='Votre photo est prête';$('#shN').textContent=note;$('#shShare').style.display=navigator.canShare&&navigator.canShare({files:[outFile]})?'':'none';$('#shDl').style.display='';$('#sheet').classList.add('on');}
+function alertMsg(t){outFile=null;$('#shT').textContent=t;$('#shImg').removeAttribute('src');$('#shN').textContent='';$('#shShare').style.display='none';$('#shDl').style.display='none';$('#sheet').classList.add('on');}
+$('#shShare').onclick=async()=>{try{await navigator.share({files:[outFile],title:outFile.name});}catch(e){if(e.name!=='AbortError')$('#shN').textContent='Partage impossible ici : utilisez « Télécharger ».';}};
+let dlNS=null;if(window.claude&&window.claude.use)window.claude.use('downloads').then(n=>{dlNS=n;}).catch(()=>{});
+$('#shDl').onclick=async()=>{if(dlNS){try{await dlNS.save({filename:outFile.name,data:outFile});$('#shN').textContent='Fichier enregistré.';}catch(e){$('#shN').textContent='Enregistrement annulé ou refusé.';}return;}const a=document.createElement('a');a.href=URL.createObjectURL(outFile);a.download=outFile.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),20000);
+ $('#shN').textContent='Si rien ne se passe (aperçu intégré), ouvrez la page directement dans Safari.';};
+$('#shX').onclick=()=>$('#sheet').classList.remove('on');
+
+// accès pour les tests automatisés
+window.__pano={S,rotEuler,openCaptured,stitchCanvas,withXmp,calibrate,refine,TARGETS,dirYP,show,setupPanel};
+}
+</script>
+</body>
+</html>
